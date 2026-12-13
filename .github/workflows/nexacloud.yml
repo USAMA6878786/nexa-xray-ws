@@ -3,6 +3,8 @@ name: NexaCloud deploy
 on:
   push:
     branches: [main]
+  repository_dispatch:
+    types: [nexacloud-redeploy]
   workflow_dispatch:
 
 jobs:
