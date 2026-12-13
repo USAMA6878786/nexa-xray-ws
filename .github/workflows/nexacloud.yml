@@ -18,8 +18,8 @@ jobs:
 
       - name: Build the container image
         run: |
-          docker build -t nc-app:build .
-          docker images nc-app:build
+          docker build -t nexacloud-app:build .
+          docker images nexacloud-app:build
 
       - name: Send the image to NexaCloud
         env:
@@ -32,13 +32,19 @@ jobs:
           echo "create: $res"
           id=$(echo "$res" | jq -r '.deploymentId // empty')
           if [ -z "$id" ]; then echo "::error::NexaCloud refused to create a deployment"; exit 1; fi
-          docker save nc-app:build | gzip -1 | curl -sS -X POST -T - \
+          docker save nexacloud-app:build | gzip -1 > /tmp/img.tgz
+          ls -lh /tmp/img.tgz
+          code=$(curl --fail-with-body -sS -o /tmp/up.out -w '%{http_code}' -X POST -T /tmp/img.tgz \
             "$(echo "$res" | jq -r .uploadUrl)" \
             -H "x-nc-deployment: $id" \
             -H "x-nc-ticket: $(echo "$res" | jq -r .ticket)" \
             -H "x-nc-config: $CFG" \
-            -H "content-type: application/gzip"
-          echo
+            -H "content-type: application/gzip" || true)
+          echo "upload http=$code body=$(cat /tmp/up.out 2>/dev/null)"
+          if [ "$code" != "200" ] && [ "$code" != "201" ] && [ "$code" != "202" ] && [ "$code" != "204" ]; then
+            echo "::error::NexaCloud rejected the image upload (http $code)"
+            exit 1
+          fi
           for i in $(seq 1 60); do
             sleep 5
             st=$(curl -sS "$NC_BASE/api/deploy/$NC_PROJECT/server?id=$id" \
